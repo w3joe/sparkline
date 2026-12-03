@@ -25,6 +25,10 @@ struct MenuContentView: View {
 
             Divider().padding(.top, 12)
 
+            ConnectXMenuControl()
+
+            Divider()
+
             Toggle(isOn: Binding(get: { model.config.monitoringEnabled }, set: { model.setMonitoring($0) })) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Monitoring")
@@ -95,6 +99,85 @@ struct MenuContentView: View {
         if !model.networkAvailable {
             Callout(text: "No network. Readings resume when it's back.", symbol: "wifi.slash")
         }
+    }
+}
+
+private struct ConnectXMenuControl: View {
+    @Environment(AppModel.self) private var model
+    @State private var confirmDisable = false
+
+    private var allOn: Bool {
+        SparkID.allCases.allSatisfy { model.connectX.states[$0]?.power == .on }
+    }
+
+    private var allOff: Bool {
+        SparkID.allCases.allSatisfy { model.connectX.states[$0]?.power == .off }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("ConnectX-7")
+                    Text("High-speed link between the Sparks")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if model.connectX.isChanging {
+                    ProgressView().controlSize(.small)
+                } else if allOn || allOff {
+                    Toggle("ConnectX-7 adapters", isOn: Binding(
+                        get: { allOn },
+                        set: { enabled in
+                            if enabled { change(true) } else { confirmDisable = true }
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                } else {
+                    Button("On") { change(true) }
+                    Button("Off") { confirmDisable = true }
+                }
+            }
+            ForEach(SparkID.allCases) { id in
+                statusRow(id)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .alert("Turn off ConnectX-7?", isPresented: $confirmDisable) {
+            Button("Cancel", role: .cancel) {}
+            Button("Turn Off", role: .destructive) { change(false) }
+        } message: {
+            Text("The connection between the Sparks will stop. Stop any jobs using it before continuing.")
+        }
+    }
+
+    private func statusRow(_ id: SparkID) -> some View {
+        let state = model.connectX.states[id]
+        return Text("\(model.config.spark(id).name): \(status(state))")
+            .font(.caption)
+            .foregroundStyle(state?.error == nil ? Color.secondary : Color.orange)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func status(_ state: ConnectXState?) -> String {
+        guard let state else { return "Checking…" }
+        if let error = state.error { return error }
+        switch state.power {
+        case .off: return "Adapter off"
+        case .unknown: return "Status unavailable"
+        case .on:
+            if state.linkUp == true, let speed = state.speedMbps { return "On · \(speed / 1000) Gb/s negotiated" }
+            if state.linkUp == true { return "On · link up" }
+            if state.linkUp == false { return "On · link down" }
+            return "On · link unknown"
+        }
+    }
+
+    private func change(_ enabled: Bool) {
+        Task { await model.connectX.setEnabled(enabled) }
     }
 }
 

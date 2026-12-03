@@ -30,6 +30,7 @@ final class AppModel {
     @ObservationIgnored private(set) var monitor: Monitor!
     @ObservationIgnored private(set) var controller: PowerController!
     let health: HealthMonitor
+    let connectX: ConnectXController
     /// Bumped when link or temperature readings change.
     var healthRevision = 0
     var scheduleDecisions: [SparkID: ScheduleDecision] = [:]
@@ -86,6 +87,9 @@ final class AppModel {
 
         let health = HealthMonitor(enabled: !simulate, onChange: {})
         self.health = health
+        let connectX = ConnectXController(simulate: simulate, configuration: { loaded })
+        self.connectX = connectX
+        connectX.configuration = { [weak self] in self?.config ?? loaded }
         health.onChange = { [weak self] in
             self?.healthRevision &+= 1
             self?.recordTemperatures()
@@ -104,6 +108,7 @@ final class AppModel {
     func start() {
         guard !started else { return }
         started = true
+        connectX.start()
 
         try? container?.ensureDirectories()
         bus?.purge()

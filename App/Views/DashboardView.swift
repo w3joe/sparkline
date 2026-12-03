@@ -48,8 +48,103 @@ struct DashboardView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             LinksSection()
+            ConnectXSection()
             ChartsSection(range: range)
         }
+    }
+}
+
+struct ConnectXSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var confirmDisable = false
+
+    private var allOn: Bool {
+        SparkID.allCases.allSatisfy { model.connectX.states[$0]?.power == .on }
+    }
+
+    private var allOff: Bool {
+        SparkID.allCases.allSatisfy { model.connectX.states[$0]?.power == .off }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: "cable.connector")
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("ConnectX-7").font(.headline)
+                    Text("High-speed connection between the Sparks")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if model.connectX.isChanging {
+                    ProgressView().controlSize(.small)
+                    Text("Changing…").font(.callout).foregroundStyle(.secondary)
+                } else if allOn || allOff {
+                    Toggle("Both adapters", isOn: Binding(
+                        get: { allOn },
+                        set: { enabled in
+                            if enabled { change(true) } else { confirmDisable = true }
+                        }
+                    ))
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .help("Turn both ConnectX-7 adapters on or off")
+                } else {
+                    Button("Turn On Both") { change(true) }
+                    Button("Turn Off Both") { confirmDisable = true }
+                }
+            }
+
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(SparkID.allCases) { id in
+                    adapterStatus(id)
+                }
+            }
+            Text("Turning off either adapter disconnects the high-speed link and interrupts jobs using it.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .card()
+        .alert("Turn off ConnectX-7?", isPresented: $confirmDisable) {
+            Button("Cancel", role: .cancel) {}
+            Button("Turn Off", role: .destructive) { change(false) }
+        } message: {
+            Text("The connection between the Sparks will stop. Stop any jobs using it before continuing.")
+        }
+    }
+
+    private func adapterStatus(_ id: SparkID) -> some View {
+        let state = model.connectX.states[id]
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(model.config.spark(id).name).font(.callout.weight(.semibold))
+            Text(statusText(state)).font(.callout).foregroundStyle(.secondary)
+            if let error = state?.error {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tile(padding: 10)
+    }
+
+    private func statusText(_ state: ConnectXState?) -> String {
+        guard let state else { return "Checking…" }
+        switch state.power {
+        case .off: return "Adapter off"
+        case .unknown: return "Status unavailable"
+        case .on:
+            if state.linkUp == true, let speed = state.speedMbps {
+                return "Adapter on · Link \(speed / 1000) Gb/s negotiated"
+            }
+            if state.linkUp == true { return "Adapter on · Link up" }
+            if state.linkUp == false { return "Adapter on · Link down" }
+            return "Adapter on · Link unknown"
+        }
+    }
+
+    private func change(_ enabled: Bool) {
+        Task { await model.connectX.setEnabled(enabled) }
     }
 }
 

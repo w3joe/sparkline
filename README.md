@@ -14,6 +14,20 @@ Power and temperature history for the last hour, 24 hours, 7 days, or 30 days. R
 
 The desktop widget shows both Sparks. Shut Down signs in over SSH and switches the plug off only after the machine is confirmed down. If that check fails, the plug stays on.
 
+## ConnectX-7
+
+The dashboard's ConnectX-7 control powers the adapters in both Sparks on or off.
+Turning either adapter off disconnects their high-speed link; stop any jobs using
+it first. When NVIDIA Sync's SSH configuration is present, the control uses the
+same `joe-spark-1` and `joe-spark-2` aliases as the dashboard's link monitoring.
+Otherwise it uses each Spark's configured SSH host and user. These connections
+must accept non-interactive SSH and be allowed to run NVIDIA's hot-plug handler
+with `sudo -n`. Keep an
+independent management connection, such as Wi-Fi or Ethernet, available on
+each Spark. The status shows each adapter and negotiated link speed; it does not
+measure throughput. ConnectX-7 hot-plug support must be installed and enabled
+on both systems.
+
 ## Schedule
 
 Each Spark has its own window in Settings → Schedule. The default is 23:00–07:00, and a window can run past midnight. Inside that window, the Spark shuts down only after it has been idle for the full idle time, 10 minutes unless you change it.
